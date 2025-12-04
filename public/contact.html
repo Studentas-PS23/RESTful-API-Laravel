@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+    <meta charset="UTF-8">
+    <title>Kontaktai – CRUD</title>
+</head>
+<body>
+<h1>Kontaktai</h1>
+
+<!-- Forma KŪRIMUI / REDAGAVIMUI -->
+<form id="contact-form">
+    <!-- paslėptas ID: jei tuščias -> POST, jei užpildytas -> PUT -->
+    <input type="hidden" id="contact-id">
+
+    <div>
+        <label>Vardas:
+            <input type="text" id="name" required>
+        </label>
+    </div>
+
+    <div>
+        <label>El. paštas:
+            <input type="email" id="email" required>
+        </label>
+    </div>
+
+    <div>
+        <label>Tel. nr.:
+            <input type="text" id="phone">
+        </label>
+    </div>
+
+    <button type="submit">Išsaugoti</button>
+    <button type="button" id="cancel-edit" style="display:none;">Atšaukti redagavimą</button>
+</form>
+
+<hr>
+
+<h2>Kontaktų sąrašas</h2>
+<ul id="contacts-list"></ul>
+
+<script>
+    const API_BASE = 'http://localhost:8000/api/contacts';
+
+    const form = document.getElementById('contact-form');
+    const idInput = document.getElementById('contact-id');
+    const nameInput = document.getElementById('name');
+    const emailInput = document.getElementById('email');
+    const phoneInput = document.getElementById('phone');
+    const cancelEditBtn = document.getElementById('cancel-edit');
+    const list = document.getElementById('contacts-list');
+
+    // 1) GAUTI VISUS (GET)
+    async function loadContacts() {
+        list.innerHTML = '';
+        const response = await fetch(API_BASE);
+        const contacts = await response.json();
+
+        contacts.forEach(contact => {
+            const li = document.createElement('li');
+            li.textContent = `${contact.name} (${contact.email}) ${contact.phone ?? ''} `;
+
+            // REDAGAVIMAS
+            const editBtn = document.createElement('button');
+            editBtn.textContent = 'Redaguoti';
+            editBtn.onclick = () => startEdit(contact);
+
+            // IŠTRYNIMAS
+            const deleteBtn = document.createElement('button');
+            deleteBtn.textContent = 'Trinti';
+            deleteBtn.onclick = () => deleteContact(contact.id);
+
+            li.appendChild(editBtn);
+            li.appendChild(deleteBtn);
+            list.appendChild(li);
+        });
+    }
+
+    // 2) KŪRIMAS / ATNAUJINIMAS (POST arba PUT per <form>)
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const id = idInput.value.trim();
+        const data = {
+            name: nameInput.value.trim(),
+            email: emailInput.value.trim(),
+            phone: phoneInput.value.trim(),
+        };
+
+        let url = API_BASE;
+        let method = 'POST';
+
+        if (id) {
+            // jei yra ID -> REDAGAVIMAS (PUT /api/contacts/{id})
+            url = `${API_BASE}/${id}`;
+            method = 'PUT';
+        }
+
+        const response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify(data)
+        });
+
+        if (!response.ok) {
+            console.error('Klaida išsaugant kontaktą', await response.text());
+            return;
+        }
+
+        resetForm();
+        await loadContacts();
+    });
+
+    // 3) IŠTRYNIMAS (DELETE)
+    async function deleteContact(id) {
+        if (!confirm('Ar tikrai trinti?')) return;
+
+        const response = await fetch(`${API_BASE}/${id}`, {
+            method: 'DELETE',
+            headers: {
+                'Accept': 'application/json'
+            }
+        });
+
+        if (!response.ok && response.status !== 204) {
+            console.error('Klaida trinant kontaktą', await response.text());
+            return;
+        }
+
+        await loadContacts();
+    }
+
+    // 4) REDAGAVIMO REŽIMAS (užpildo formą, pakeičia mygtukus)
+    function startEdit(contact) {
+        idInput.value = contact.id;
+        nameInput.value = contact.name;
+        emailInput.value = contact.email;
+        phoneInput.value = contact.phone ?? '';
+
+        cancelEditBtn.style.display = 'inline-block';
+    }
+
+    // 5) GRĮŽTI Į KŪRIMO REŽIMĄ
+    function resetForm() {
+        idInput.value = '';
+        nameInput.value = '';
+        emailInput.value = '';
+        phoneInput.value = '';
+
+        cancelEditBtn.style.display = 'none';
+    }
+
+    cancelEditBtn.addEventListener('click', () => {
+        resetForm();
+    });
+
+    // inicialiai užkraunam kontaktus
+    loadContacts();
+</script>
+</body>
+</html>
